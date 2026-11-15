@@ -1,74 +1,140 @@
-A chat app made using React JS which used Sockets, Rest APIs, Images, React Hooks, Props, and CSS. Components used in this project were made from react-chat-engine (https://www.npmjs.com/package/react-chat-engine). Backend is hosted by https://chatengine.io​. This app reveals online statuses, has a good design and functionality, has icons telling you who read the message, image support, sound notifications, the ability to create multiple rooms, etc.  
+# Real-time Chat
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-010101?logo=socketdotio&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33?logo=playwright&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-Vitest-6E9F18?logo=vitest&logoColor=white)
 
+A self-contained real-time chat app with rooms, typing indicators, online presence, unread counts and
+read receipts. It is tested the hard way: **Playwright tests open several real browsers as different users**
+and check that what one person does shows up for the others, live.
 
-# Getting Started with Create React App
+![Alice's view: unread badge on #general, online list, "Seen by bob, carol", and "bob is typing…"](docs/chat.png)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+## Features
 
-## Available Scripts
+- **Accounts** with hashed passwords (bcrypt) and JWT sessions
+- **Rooms**: create, discover and join; new rooms appear for everyone instantly
+- **Real-time messages** over WebSockets, with persistent, pageable history
+- **Typing indicators** ("bob is typing…"), cleared on send or after a pause
+- **Online presence** that survives multiple tabs and drops users when their last tab closes
+- **Unread badges** per room, stored on the server so they survive reloads
+- **Read receipts**: "Seen by …" under your latest message
+- **One deployable service**: the Node server also serves the React app; SQLite needs no database server
 
-In the project directory, you can run:
+## Run it
 
-### `npm start`
+Requirements: Node.js 22.18 or newer.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+```bash
+npm install
+```
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+```bash
+npm run build && npm start
+```
 
-### `npm test`
+Open http://localhost:3000 in two different browsers (or one normal and one private window),
+create two accounts and start chatting. For development with hot reload, use `npm run dev` and open
+http://localhost:5173.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+With Docker:
 
-### `npm run build`
+```bash
+docker build -t realtime-chat .
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```bash
+docker run -p 3000:3000 -e JWT_SECRET=$(openssl rand -hex 32) -v chat-data:/data realtime-chat
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP port |
+| `JWT_SECRET` | development value | Token signing key. **Required** (32+ characters) when `NODE_ENV=production` |
+| `DB_PATH` | `data/chat.db` | SQLite file |
+| `TOKEN_TTL_SECONDS` | 7 days | Session length |
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Tests
 
-### `npm run eject`
+```bash
+npm test          # 26 server tests: HTTP API and Socket.IO events (Vitest + Supertest)
+```
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+```bash
+npx playwright install chromium   # once
+npm run e2e                       # 15 end-to-end tests in real browsers (Playwright)
+```
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```bash
+npm run typecheck
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+### End-to-end tests (Playwright)
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+Each test creates its own users through the API and gives each one **a separate browser context**
+(own storage, own WebSocket). Then it acts as several people at once:
 
-## Learn More
+| Area | What is verified |
+|---|---|
+| Messaging | A message appears for the other user without a reload; back-and-forth conversation; history survives a reload in order; blank messages are blocked; Shift+Enter adds a line; non-members never see the message |
+| Rooms | A new room appears live for another user, who joins and sees the history; member count updates; invalid and duplicate names are rejected |
+| Presence | Users show as online when they connect and drop off when their browser closes |
+| Typing | "alice is typing…" appears for Bob (never for Alice herself) and clears on send |
+| Unread | Badges count messages in rooms you're not looking at, clear when opened, and stay cleared after a reload |
+| Read receipts | "Seen by bob" appears when Bob opens the room, and for new messages while he is in it |
+| Accounts | Sign-up, wrong password, duplicate username, sign-out that survives a reload |
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+The server starts with a throwaway SQLite database for every run, and tests are independent, so
+they run in parallel. The full suite was run 10 times in a row (150 test runs) without a failure.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+### Bugs these tests caught
 
-### Code Splitting
+Writing the multi-user tests exposed three real bugs, all fixed:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+1. **Lost drafts.** The composer cleared itself when the server confirmed a send. Anything typed in
+   that moment was wiped, so fast typists silently lost messages. The regression test intercepts
+   the WebSocket with `page.routeWebSocket` and holds back the server's acknowledgement, which makes
+   the race happen on every run. It failed every time against the old code.
+2. **Lost unread counts.** A room-list refresh triggered by someone else creating a room could
+   carry a snapshot taken just before a new message, overwriting a count the client had just
+   updated. Rooms now report their latest message id, and newer live messages are re-applied on top.
+3. **Disappearing own message.** Sending a message while a room's history was still loading
+   replaced the list with the (older) history. Loaded history is now merged with live messages.
 
-### Analyzing the Bundle Size
+### Server tests (Vitest)
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+The server is started on a random port with an in-memory database, and the tests use real
+Socket.IO clients. They cover registration and login rules (including no user enumeration),
+forged tokens on HTTP and WebSocket, room membership rules, delivery only to members, message
+validation, history paging, typing broadcast, presence across multiple tabs, unread counting, and
+read markers that never move backwards.
 
-### Making a Progressive Web App
+## Architecture
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+```
+client/   React 19 + Vite. useChat.ts owns the socket and all live state.
+server/   Express 5 + Socket.IO + node:sqlite, run directly as TypeScript by Node 22.
+  src/store.ts     all SQL (users, rooms, memberships with read markers, messages)
+  src/http.ts      REST API with zod validation
+  src/sockets.ts   real-time events: message:send, typing, room:read, presence
+  test/            Vitest API and socket tests
+e2e/      Playwright: fixtures for users, browsers and rooms, a ChatPage page object, specs
+```
 
-### Advanced Configuration
+| Event (Socket.IO) | Direction | Purpose |
+|---|---|---|
+| `message:send` → ack | client → server | Send a message; the acknowledgement carries the stored message or an error |
+| `message:new` | server → room | A new message |
+| `typing` | both | Started or stopped typing |
+| `room:read` | both | Read marker moved (drives unread counts and receipts) |
+| `presence` | server → all | Who is online |
+| `room:created`, `room:members` | server → clients | Room list changed |
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+## History
 
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+The first version of this repository (2021) was a React UI on top of a third-party chat service
+(chatengine.io). Version 2 is a rewrite with its own backend, so it runs anywhere and every part of
+it can be tested.

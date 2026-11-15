@@ -1,42 +1,17 @@
 {
-  "name": "chat_application",
-  "version": "0.1.0",
+  "name": "realtime-chat",
   "private": true,
-  "dependencies": {
-    "@ant-design/icons": "^4.5.0",
-    "@testing-library/jest-dom": "^5.11.9",
-    "@testing-library/react": "^11.2.5",
-    "@testing-library/user-event": "^12.8.0",
-    "axios": "^0.21.1",
-    "react": "^17.0.1",
-    "react-chat-engine": "^1.6.1",
-    "react-dom": "^17.0.1",
-    "react-scripts": "4.0.3",
-    "typescript": "^4.2.2",
-    "web-vitals": "^1.1.0"
-  },
+  "version": "2.0.0",
+  "description": "Real-time chat (React + Socket.IO + SQLite) with multi-user Playwright tests",
+  "type": "module",
+  "workspaces": ["server", "client", "e2e"],
+  "engines": { "node": ">=22.18" },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+    "dev": "npm run dev --workspace server & npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "start": "npm run start --workspace server",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspace server",
+    "e2e": "npm test --workspace e2e"
   }
 }
