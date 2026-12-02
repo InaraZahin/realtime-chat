@@ -133,8 +133,3 @@ e2e/      Playwright: fixtures for users, browsers and rooms, a ChatPage page ob
 | `presence` | server → all | Who is online |
 | `room:created`, `room:members` | server → clients | Room list changed |
 
-## History
-
-The first version of this repository (2021) was a React UI on top of a third-party chat service
-(chatengine.io). Version 2 is a rewrite with its own backend, so it runs anywhere and every part of
-it can be tested.
